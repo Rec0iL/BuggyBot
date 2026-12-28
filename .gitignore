@@ -1,0 +1,6 @@
+__pycache__/
+.venv/
+.pytest_cache/
+native/build/
+brag-output/
+tasks/

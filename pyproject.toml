@@ -1,0 +1,32 @@
+[project]
+name = "buggybot"
+version = "0.1.0"
+description = "Hands-free bug reports: say it, show it, get a structured report"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "agent-client-protocol==1.1.0",
+    "av<16",                        # faster-whisper 1.2.1 breaks on PyAV 16+
+    "faster-whisper>=1.2.1",
+    "mcp==2.4.1",
+    "nvidia-cublas-cu12",
+    "nvidia-cudnn-cu12>=9,<10",
+    "pyside6>=6.10",
+    "rapidfuzz",
+]
+
+[project.urls]
+Homepage = "https://github.com/Rec0iL/BuggyBot"
+
+[project.scripts]
+buggybot = "buggybot.app:main"
+buggybot-mcp = "buggybot.mcp_server:main"
+
+[dependency-groups]
+dev = ["pytest"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
