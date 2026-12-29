@@ -11,7 +11,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4fe0b5?style=flat-square" alt="MIT license"></a>
 </p>
 
-<!-- video -->
+<p align="center"><a href="https://youtu.be/6XXWBSsdg6U"><img src="docs/video.jpg" width="640" alt="Video: BuggyBot from the first spoken bug to the finished report"></a><br>
+<a href="https://youtu.be/6XXWBSsdg6U">▶ Watch it from start to finish (82 seconds)</a></p>
 
 Report bugs without leaving the app you are testing. Start a session, keep working, and talk:
 
