@@ -11,6 +11,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4fe0b5?style=flat-square" alt="MIT license"></a>
 </p>
 
+<p align="center"><a href="https://youtu.be/gRij5A_-fp4"><img src="docs/video.jpg" width="640" alt="Video: stay in your game, say the bug, get the report"></a><br>
+<a href="https://youtu.be/gRij5A_-fp4">▶ Watch it in action (74 seconds)</a></p>
+
 You are testing your own game, a fullscreen app, whatever you are building, and something breaks. Tabbing out to type what happened costs you the
 moment. With BuggyBot you stay in it: start a session, keep playing, and talk.
 
