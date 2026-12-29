@@ -73,7 +73,8 @@ class Reader:
     def __call__(self, audio: np.ndarray, hint: bool) -> str:
         segs, _ = self._m.transcribe(audio, language=self._lang, beam_size=1, temperature=0,
                                      hotwords=self._hot if hint else None,
-                                     without_timestamps=True, condition_on_previous_text=False)
+                                     without_timestamps=True, condition_on_previous_text=False,
+                                     max_new_tokens=64)  # with the phrases as a hint it sometimes repeats them endlessly
         return " ".join(s.text.strip() for s in segs)
 
 

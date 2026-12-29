@@ -10,6 +10,7 @@ done
 pkg-config --exists wayland-client 2>/dev/null || missing+=("wayland-client headers (wayland-devel)")
 gst-inspect-1.0 pipewiresrc >/dev/null 2>&1 || missing+=("GStreamer PipeWire plugin (pipewire-gstreamer)")
 gst-inspect-1.0 x264enc >/dev/null 2>&1 || missing+=("GStreamer x264 plugin (gstreamer1-plugins-ugly)")
+gst-inspect-1.0 mpegtsmux >/dev/null 2>&1 && gst-inspect-1.0 splitmuxsink >/dev/null 2>&1 || missing+=("GStreamer plugins good and bad (gstreamer1-plugins-good, gstreamer1-plugins-bad-free)")
 if ((${#missing[@]})); then
   printf 'Please install first:\n'; printf '  - %s\n' "${missing[@]}"; exit 1
 fi

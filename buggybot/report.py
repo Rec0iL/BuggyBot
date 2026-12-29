@@ -8,7 +8,7 @@ from pathlib import Path
 
 from buggybot import acp, wake
 from buggybot.media import duration, mp3, picture, stills
-from buggybot.store import Session, locked, write_json
+from buggybot.store import Session, locked, phrases as phrases_of, write_json
 
 SEVERITIES = ("critical", "high", "medium", "low")
 STATUSES = {"open": "Open", "in_progress": "In progress", "fixed": "Fixed", "wont_fix": "Won't fix"}
@@ -44,7 +44,7 @@ Answer with one JSON object and nothing else:
 
 def build_parts(session: Session, transcript: list[dict], settings: dict, tmp: Path) -> list[str | Path]:
     """Prompt pieces: text, each recording followed by its pictures."""
-    phrases = {k: settings[f"phrase_{k}"] for k in ("record", "screenshot", "clip", "stop")}
+    phrases = phrases_of(settings)
     parts: list[str | Path] = [
         f"Write the report in {settings['report_language']}."
         if settings["report_language"] != "Same as spoken" else "Write the report in the language the tester spoke.",
@@ -66,7 +66,9 @@ def build_parts(session: Session, transcript: list[dict], settings: dict, tmp: P
             continue
         pics = [(f"Screenshot for recording {n}:", session.path / s) for s in item.get("shots", [])]
         for v in item.get("videos", []):
-            pics += [(f"Still {i} from the video for recording {n}:", p) for i, p in enumerate(stills(session.path / v, tmp), 1)]
+            before = item.get("starts", {}).get(v, 0) < 0  # saved afterwards: longer, and the bug is somewhere in it
+            what = "clip of what happened before" if before else "video for"
+            pics += [(f"Still {i} from the {what} recording {n}:", p) for i, p in enumerate(stills(session.path / v, tmp, 10 if before else 4, late=before), 1)]
         for label, p in pics:
             if images < limit and p.is_file():
                 small = tmp / f"{p.stem}-small.jpg"

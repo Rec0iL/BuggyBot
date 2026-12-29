@@ -2,7 +2,7 @@
 
 <h1 align="center">BuggyBot</h1>
 
-<p align="center"><b>Found a bug? Just say it.</b><br>Nobody likes writing bug reports. So yell at a clown, and get a structured one.</p>
+<p align="center"><b>Found a bug? Just say it.</b><br>Stay in your game or app, keep testing, and yell every bug at a clown. He writes the report.</p>
 
 <p align="center">
   <a href="#install"><img src="https://img.shields.io/badge/KDE_Plasma_6-Wayland-1d99f3?style=flat-square&logo=kde&logoColor=white" alt="KDE Plasma 6 on Wayland"></a>
@@ -11,17 +11,25 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4fe0b5?style=flat-square" alt="MIT license"></a>
 </p>
 
-<p align="center"><a href="https://youtu.be/6XXWBSsdg6U"><img src="docs/video.jpg" width="640" alt="Video: BuggyBot from the first spoken bug to the finished report"></a><br>
-<a href="https://youtu.be/6XXWBSsdg6U">▶ Watch it from start to finish (82 seconds)</a></p>
-
-Report bugs without leaving the app you are testing. Start a session, keep working, and talk:
+You are testing your own game, a fullscreen app, whatever you are building, and something breaks. Tabbing out to type what happened costs you the
+moment. With BuggyBot you stay in it: start a session, keep playing, and talk.
 
 | Say | What happens |
 |---|---|
 | **“Hey BuggyBot!”** | A chime, then BuggyBot records until you stop talking |
-| **“Screenshot, BuggyBot!”** | The same, plus a screenshot of the focused window |
-| **“Clip, BuggyBot 30!”** | The same, plus a video of that window for exactly 30 seconds, however long you talk. “2 minutes” works too |
-| **“Clip, BuggyBot!”** | Films until you say **“Stop clip, BuggyBot!”** (10 minutes at most) |
+| **“BuggyBot, Screenshot!”** | The same, plus a screenshot of the focused window |
+| **“BuggyBot, Video 30!”** | The same, plus a video of that window for exactly 30 seconds, however long you talk. “2 minutes” works too |
+| **“BuggyBot, Video!”** | Films until you say **“BuggyBot, Stop video!”** (10 minutes at most) |
+
+**Clip mode is a dashcam for bugs.** The bug is over before you can film it? You already have it:
+
+| Say | What happens |
+|---|---|
+| **“BuggyBot, Clip mode!”** | Films the window you are in, and always keeps the last 5 minutes |
+| **“BuggyBot, Clip 60!”** | Saves the last 60 seconds, then records your description. As often as you like |
+| **“BuggyBot, Shutdown clip mode!”** | Stops it and deletes what you did not save |
+
+If the game crashes, its footage can still be clipped, and filming goes on when it is back. Every phrase can be changed in Settings.
 
 You can say the description in the same breath, or wait for the chime. **Pause session** switches the microphone off until you continue, also after a restart.
 
@@ -77,14 +85,17 @@ under `mcpServers`, with your home folder written out:
 ## Good to know
 - **Files:** `~/.local/share/BuggyBot/sessions/<date>/` holds the WAVs, pictures, videos, `transcript.json`, `report.json` and `report.md`.
   If something fails or you quit in the middle, the session stays in the sidebar and can be continued or finished later.
-- **Privacy:** Nothing is stored until a trigger is heard. Videos never leave the computer, your voice only when you press
+- **Privacy:** Nothing is stored until a trigger is heard. Clip mode writes its last 5 minutes to `~/.local/share/BuggyBot/clipmode/` and deletes
+  them when it ends, also when you pause or end the session. Videos never leave the computer, your voice only when you press
   **Let Gemini hear it** or an agent that can hear opens a recording. The transcript, window titles and your notes
-  go to the AI you picked, and so do screenshots and up to four stills per video unless you turn that off in Settings.
+  go to the AI you picked, and so do screenshots and up to four stills per video (ten per clip) unless you turn that off in Settings.
   Claude opens only the pictures it needs; Antigravity gets up to 20 of them.
   A connected agent can open every finished report, and what it opens goes to that agent's AI provider. The same setting keeps pictures and video frames
   from it, but an agent that may read your files can still open them itself.
 - **Window recording permission:** KDE only lets approved programs record a window without asking. `install.sh` approves a small helper,
   `buggybot-windowcast`. Any program running under your account could call it. `./uninstall.sh` removes it.
+- **Clip mode and speed:** it encodes on an NVIDIA card if there is one, otherwise on the processor. It needs about 0.5 GB of disk space, more in
+  busy pictures.
 - **Triggers not heard, or too often?** Settings → Triggers → *Try it* shows what BuggyBot understood.
 
 ## Development

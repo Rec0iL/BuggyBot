@@ -20,15 +20,17 @@ FPS = SR / FRAME
 KEEP_S = 15                 # audio kept in memory
 WINDOW_S = 4                # how far back a trigger is looked for
 SPEECH_ON, SPEECH_OFF = 0.5, 0.35
+JOIN_S = 1.5                # after a shorter one the phrase may go on: "BuggyBot ... clip 60"
 HANG_S = 0.35               # a pause this long ends an utterance
+LONGER_S = 1.2              # time to finish a phrase that begins like a shorter one
 MAX_CLIP_S = 600
 
 
 class Listener(threading.Thread):
     """Feed 16 kHz mono int16 via `feed`; `emit(name, **data)` is called from this thread.
 
-    Events: triggered(key, path, new), length(path, seconds), ended(path, described, seconds)
-    stop_clip()
+    Events: triggered(key, path, new), length(key, path, seconds), ended(path, described, seconds)
+    command(key): stop_video, clipmode, clipmode_off
     `path` is the recording a trigger belongs to; new=False when it was said during a running recording.
     """
 
@@ -43,12 +45,14 @@ class Listener(threading.Thread):
         self.n = 0              # frames seen so far
         self._speech = False
         self._speech_start = self._quiet = self._last_scan = 0
+        self._maybe_since = 0   # when a phrase was first heard that may become a longer one
         self._floor = 0         # never look for triggers before this frame
         self._wav: wave.Wave_write | None = None
         self._path: Path | None = None
         self._clip_start = self._trigger_at = self._last_voice = 0
         self._described = False
-        self._length_from: int | None = None  # where a clip phrase began, while its number may still follow
+        self._length_key = ""
+        self._length_from: int | None = None  # where a video or clip phrase began, while its number may still follow
 
     # ---- thread side ----
     def feed(self, pcm: bytes) -> None:
@@ -93,10 +97,12 @@ class Listener(threading.Thread):
         ended = False
         if p >= SPEECH_ON or (self._speech and p >= SPEECH_OFF):
             self._quiet = 0
-            self._last_voice = self.n
             if not self._speech:
-                self._speech, self._speech_start = True, self.n
+                self._speech = True
+                if self.n - self._last_voice > JOIN_S * FPS:
+                    self._speech_start = self.n
                 self._last_scan = self.n
+            self._last_voice = self.n
         elif self._speech:
             self._quiet += 1
             if self._quiet >= HANG_S * FPS:
@@ -119,15 +125,20 @@ class Listener(threading.Thread):
         # "Hey BuggyBot" during a recording changes nothing
         phrases = {k: p for k, p in self.phrases.items() if not (self._wav and k == "record")}
         m = wake.find(self.read(audio, True), phrases)
+        # "BuggyBot, clip" may still become "clip mode", so wait for a pause, or until that would have been said
+        if m and not ended and wake.unfinished(m.key, phrases):
+            self._maybe_since = self._maybe_since or self.n
+            if self.n - self._maybe_since < LONGER_S * FPS:
+                m = None
+        if m or ended:
+            self._maybe_since = 0
         # The model is told the phrases, so it tends to hear them in "ah, bugger" too. A second, unbiased
         # reading has to agree roughly.
-        if m:
-            need = wake.CONFIRM_EXACT if m.score == 100 else wake.CONFIRM
-            if not wake.find(self.read(audio, False), {m.key: self.phrases[m.key]}, need):
-                m = None
-        if m and m.key == "stop":
+        if m and not wake.agrees(self.read(audio, False), m, phrases):
+            m = None
+        if m and m.key in wake.COMMANDS:
             self._floor = self.n
-            self.emit("stop_clip")
+            self.emit("command", key=m.key)
         elif m:
             self._trigger(m.key, start)
         if self._wav:
@@ -143,16 +154,16 @@ class Listener(threading.Thread):
             self._wav, self._clip_start, self._described = w, start, False
         self._trigger_at = self.n
         self._floor = self.n
-        if key == "clip":
-            self._length_from = start
+        if key in wake.TIMED:
+            self._length_from, self._length_key = start, key
         self.emit("triggered", key=key, path=self._path, new=new)
 
     def _follow_up(self, ended: bool) -> None:
-        """Catch the clip length, and notice when the actual description has begun."""
+        """Catch the spoken length, and notice when the actual description has begun."""
         if self._length_from is not None:
             _, secs = wake.after_phrase(self.read(self._audio(self._length_from), True), self.phrases)
             if secs:
-                self.emit("length", path=self._path, seconds=secs)
+                self.emit("length", key=self._length_key, path=self._path, seconds=secs)
             # once a few seconds have passed the number is final (or was never said)
             if self.n - self._trigger_at > 3 * FPS or (ended and secs):
                 self._length_from = None

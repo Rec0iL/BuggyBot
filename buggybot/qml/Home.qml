@@ -99,7 +99,7 @@ Item {
                     model: [
                         { icon: "mic", say: home.plain(app.settings.phrase_record), does: "Records your description" },
                         { icon: "camera", say: home.plain(app.settings.phrase_screenshot), does: "Also captures the focused window" },
-                        { icon: "film", say: home.plain(app.settings.phrase_clip) + " 30", does: "Also films it for 30 seconds. Without a number, until “" + home.plain(app.settings.phrase_stop) + "”" }
+                        { icon: "film", say: home.plain(app.settings.phrase_video) + " 30", does: "Also films it for 30 seconds. Without a number, until “" + home.plain(app.settings.phrase_stop_video) + "”" }
                     ]
                     Card {
                         required property var modelData
@@ -111,6 +111,34 @@ Item {
                         Text { width: parent.width; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight; text: "“" + modelData.say + "”"; color: Theme.text; font { pixelSize: 15; weight: Font.DemiBold } }
                         Text { width: parent.width; wrapMode: Text.Wrap; text: modelData.does; color: Theme.soft; font.pixelSize: 13 }
                     }
+                }
+            }
+            Card {
+                id: clipCard
+                readonly property var c: app.clipMode
+                visible: home.live || !home.compact
+                width: parent.width
+                pad: 16
+                Row {
+                    width: parent.width
+                    spacing: 14
+                    Icon { id: clipIcon; name: "history"; color: clipCard.c.on ? Theme.nose : Theme.red; size: 22; anchors.verticalCenter: parent.verticalCenter }
+                    Column {
+                        width: parent.width - clipIcon.width - 14 - (clipOff.visible ? clipOff.width + 14 : 0)
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 4
+                        Text {
+                            width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                            text: clipCard.c.on ? "Clip mode is on: " + clipCard.c.title : "“" + home.plain(app.settings.phrase_clipmode) + "”"
+                            color: Theme.text; font { pixelSize: 15; weight: Font.DemiBold }
+                        }
+                        Text {
+                            width: parent.width; wrapMode: Text.Wrap; color: Theme.soft; font.pixelSize: 13
+                            text: clipCard.c.lost ? "That window was closed. Its footage can still be clipped, and filming goes on when the app is back."
+                                : (clipCard.c.on ? "The last 5 minutes are kept. " : "Always keeps the last 5 minutes. Bug already over? ") + "“" + home.plain(app.settings.phrase_clip) + " 60” saves the last 60 seconds"
+                        }
+                    }
+                    Btn { id: clipOff; visible: clipCard.c.on; anchors.verticalCenter: parent.verticalCenter; glyph: "stop"; text: "End clip mode"; onClicked: app.stopClipMode() }
                 }
             }
             Repeater {

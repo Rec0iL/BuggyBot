@@ -15,11 +15,17 @@ CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "B
 DATA = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "BuggyBot/sessions"
 
 DEFAULTS = {
-    "phrase_record": "Hey BuggyBot!", "phrase_screenshot": "Screenshot, BuggyBot!", "phrase_clip": "Clip, BuggyBot!",
-    "phrase_stop": "Stop clip, BuggyBot!", "silence": 2.0, "mic": "", "chime": True, "chime_volume": 0.6,
+    "phrase_record": "Hey BuggyBot!", "phrase_screenshot": "BuggyBot, Screenshot!", "phrase_video": "BuggyBot, Video!",
+    "phrase_stop_video": "BuggyBot, Stop video!", "phrase_clipmode": "BuggyBot, Clip mode!", "phrase_clip": "BuggyBot, Clip!",
+    "phrase_clipmode_off": "BuggyBot, Shutdown clip mode!", "silence": 2.0, "mic": "", "chime": True, "chime_volume": 0.6,
     "language": "auto", "report_language": "English", "agent": "claude", "model_claude": "", "model_agy": "",
     "send_images": True, "notes": "", "theme": "auto",
 }
+
+
+def phrases(settings: dict) -> dict[str, str]:
+    """Trigger phrases by what they do."""
+    return {k.removeprefix("phrase_"): v for k, v in settings.items() if k.startswith("phrase_")}
 
 
 def write_json(path: Path, data) -> None:

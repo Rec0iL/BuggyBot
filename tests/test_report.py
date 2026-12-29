@@ -40,7 +40,7 @@ def test_retry_then_files(session, monkeypatch):
     answers = iter(["nope", json.dumps(GOOD)])
     seen = []
     monkeypatch.setattr(report.acp, "complete", lambda a, m, s, parts: seen.append(list(parts)) or next(answers))
-    tr = [{"marked": "Hey BuggyBot, the safe[?] button"}, {"marked": "Clip BuggyBot 30"}]
+    tr = [{"marked": "Hey BuggyBot, the safe[?] button"}, {"marked": "BuggyBot, clip 30"}]
     report.write_report(session, tr, {**store.DEFAULTS, "send_images": False})
     assert any("Recording 1" in p and "the safe[?] button" in p and "BuggyBot," not in p for p in seen[0])
     assert any("nothing was said" in p for p in seen[0])

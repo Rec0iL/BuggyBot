@@ -244,6 +244,8 @@ def video_overview(file: File, start: Annotated[float, Field(ge=0)] = 0, end: fl
         info["speech"] = "It is not known which words belong to which moment of this video. The voice recording started shortly before it."
     else:
         info["voice_recording_second_at_video_start"] = began
+        if began < 0:
+            info["speech"] = "A clip saved afterwards: it shows what happened before the tester began to speak."
         if words:
             info["said_at_video_second"] = [f"{t - began:.1f} {word}" for t, word, _ in words if a <= t - began <= b]
     return [_json(info), Image(data=media.contact_sheet(path, times, min(4, len(times)), IMAGE_BYTES), format="jpeg")]

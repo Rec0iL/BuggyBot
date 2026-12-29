@@ -29,8 +29,12 @@ Item {
                 Title { text: "Triggers" }
                 Phrase { label: "Describe a bug"; key: "record" }
                 Phrase { label: "With a screenshot"; key: "screenshot" }
-                Phrase { label: "With a video"; key: "clip"; help: "Say the length after it, for example “30” or “2 minutes”. Without one, it films until you stop it." }
-                Phrase { label: "Stop the video"; key: "stop" }
+                Phrase { label: "With a video"; key: "video"; help: "Say the length after it, for example “30” or “2 minutes”. Without one, it films until you stop it." }
+                Phrase { label: "Stop the video"; key: "stop_video" }
+                Line {}
+                Phrase { label: "Start clip mode"; key: "clipmode"; help: "Keeps the last 5 minutes of the window you are in, so you still have proof when a bug is already over." }
+                Phrase { label: "Save a clip"; key: "clip"; help: "Say how far back, for example “60” or “2 minutes”. Without a length, it saves the last 60 seconds." }
+                Phrase { label: "End clip mode"; key: "clipmode_off"; help: "Better a phrase you never say by accident." }
                 Line {}
                 Row {
                     width: parent.width

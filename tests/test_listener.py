@@ -2,10 +2,12 @@
 import wave
 
 import numpy as np
+import pytest
 
+from buggybot import store
 from buggybot.listener import FPS, FRAME, Listener
 
-P = {"record": "Hey BuggyBot", "screenshot": "Screenshot BuggyBot", "clip": "Clip BuggyBot", "stop": "Stop clip BuggyBot"}
+P = store.phrases(store.DEFAULTS)
 
 
 class Rig:
@@ -69,30 +71,52 @@ def test_trigger_without_description(tmp_path):
 
 def test_screenshot_during_recording(tmp_path):
     r = Rig(tmp_path)
-    r.say("Hey BuggyBot this dialog is wrong"); r.quiet(1); r.say("Screenshot BuggyBot"); r.quiet(1)
+    r.say("Hey BuggyBot this dialog is wrong"); r.quiet(1); r.say("BuggyBot screenshot"); r.quiet(1)
     a, b = r.get("triggered")
     assert (a["key"], a["new"], b["key"], b["new"]) == ("record", True, "screenshot", False) and a["path"] == b["path"]
 
 
 def test_clip_length_spoken_after_the_phrase_was_already_spotted(tmp_path):
     r = Rig(tmp_path)
-    r.say("Clip BuggyBot"); r.quiet(0.1); r.say("45"); r.quiet(1); r.say("the list flickers"); r.quiet(3)
+    r.say("BuggyBot clip"); r.quiet(0.1); r.say("45"); r.quiet(1); r.say("the list flickers"); r.quiet(3)
     assert [d["key"] for d in r.get("triggered")] == ["clip"]
     assert r.get("length")[-1]["seconds"] == 45 and r.get("ended")[0]["described"]
 
 
-def test_open_ended_clip_is_stopped_by_voice(tmp_path):
+def test_open_ended_video_is_stopped_by_voice(tmp_path):
     r = Rig(tmp_path)
-    r.say("Clip BuggyBot"); r.quiet(1); r.say("the list flickers"); r.quiet(3)
+    r.say("BuggyBot video"); r.quiet(1); r.say("the list flickers"); r.quiet(3)
     assert not r.get("length") and len(r.get("ended")) == 1
-    r.quiet(20); r.say("Stop clip BuggyBot"); r.quiet(3)
-    assert len(r.get("stop_clip")) == 1 and len(r.get("triggered")) == 1
+    r.quiet(20); r.say("BuggyBot stop video"); r.quiet(3)
+    assert len(r.get("command")) == 1 and len(r.get("triggered")) == 1
 
 
-def test_clip_can_be_stopped_while_describing(tmp_path):
+def test_video_can_be_stopped_while_describing(tmp_path):
     r = Rig(tmp_path)
-    r.say("Clip BuggyBot the list flickers"); r.quiet(1); r.say("Stop clip BuggyBot"); r.quiet(1); r.say("and it is slow"); r.quiet(1)
-    assert len(r.get("stop_clip")) == 1 and not r.get("ended")
+    r.say("BuggyBot video the list flickers"); r.quiet(1); r.say("BuggyBot stop video"); r.quiet(1); r.say("and it is slow"); r.quiet(1)
+    assert len(r.get("command")) == 1 and not r.get("ended")
+
+
+@pytest.mark.parametrize("pause", [0, 0.2])
+def test_clip_mode_is_not_taken_for_clip(tmp_path, pause):
+    r = Rig(tmp_path)
+    r.say("BuggyBot clip", 0.7); r.quiet(pause); r.say("mode", 0.7); r.quiet(5)
+    assert r.get("command") == [{"key": "clipmode"}] and not r.get("triggered")
+    r.say("BuggyBot shutdown clip mode"); r.quiet(5)
+    assert [c["key"] for c in r.get("command")] == ["clipmode", "clipmode_off"] and not r.get("triggered")
+
+
+def test_pause_inside_a_phrase(tmp_path):
+    r = Rig(tmp_path)
+    r.quiet(2); r.say("BuggyBot"); r.quiet(0.7); r.say("screenshot"); r.quiet(1); r.say("the menu overlaps"); r.quiet(3)
+    assert [d["key"] for d in r.get("triggered")] == ["screenshot"] and r.get("ended")[0]["described"]
+
+
+def test_clip_with_length_in_one_breath(tmp_path):
+    r = Rig(tmp_path)
+    r.say("BuggyBot clip 60 the duck fell through the floor"); r.quiet(3)
+    assert [d["key"] for d in r.get("triggered")] == ["clip"] and r.get("ended")[0]["described"]
+    assert (r.get("length")[-1]["key"], r.get("length")[-1]["seconds"]) == ("clip", 60)
 
 
 def test_unbiased_reading_vetoes(tmp_path):

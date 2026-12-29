@@ -23,13 +23,13 @@ def size(file: Path) -> tuple[int, int]:
     return int(w), int(h)
 
 
-def stills(video: Path, out_dir: Path, count: int = 4) -> list[Path]:
-    """Evenly spaced pictures from a video, for an AI that cannot watch it."""
+def stills(video: Path, out_dir: Path, count: int = 4, late: bool = False) -> list[Path]:
+    """Pictures from a video, for an AI that cannot watch it: evenly spaced, or more of them near the end."""
     dur = duration(video)
     out = []
     for i in range(count):
         try:
-            data = picture(video, dur * (i + 0.5) / count)
+            data = picture(video, dur * (1 - ((count - i - 0.5) / count) ** 2) if late else dur * (i + 0.5) / count)
         except RuntimeError:
             continue
         out.append(out_dir / f"{video.stem}-still{i + 1}.jpg")

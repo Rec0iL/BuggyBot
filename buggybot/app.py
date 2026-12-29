@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import configparser
 import os
+import shutil
 import signal
 import sys
 import threading
+import time
 import traceback
 import wave
 from datetime import datetime
@@ -19,13 +21,15 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from buggybot import acp, report, store, wake
-from buggybot.capture import FocusProbe, Video, screenshot
+from buggybot import acp, capture, report, store, wake
+from buggybot.capture import ClipMode, FocusProbe, Video, screenshot
 from buggybot.listener import SR, Listener
 from buggybot.store import Session
 
 HERE = Path(__file__).parent
 ASSETS = HERE / "assets"
+CLIP_S = 60        # "clip" without a length
+CLIP_WAIT_S = 4    # the spoken length is final after about three seconds
 
 
 def _reduced_motion() -> bool:
@@ -117,6 +121,9 @@ class App(QObject):
         self._mic: Mic | None = None
         self._listener: Listener | None = None
         self._video: Video | None = None
+        self._clips: ClipMode | None = None
+        self._clips_lost = False  # its window was closed
+        self._clip_jobs: list[dict] = []  # asked for, not cut yet
         self._workers: list[threading.Thread] = []
         self._ears = None         # (key, vad, reader) kept between sessions
         self._probe_jobs: list[dict] = []
@@ -134,6 +141,8 @@ class App(QObject):
             self._sounds[name].setSource(QUrl.fromLocalFile(str(ASSETS / f"{name}.wav")))
         self._tick = QTimer(self, interval=250)
         self._tick.timeout.connect(self.ticked)
+        self._refind = QTimer(self, interval=2000)  # the filmed app was closed, maybe it comes back
+        self._refind.timeout.connect(lambda: self._ask_window({"key": "follow"}))
         # agents change reports from outside, see mcp_server.py
         self._reports = QFileSystemWatcher(self)
         self._soon = QTimer(self, interval=300, singleShot=True)
@@ -163,6 +172,8 @@ class App(QObject):
         return {"on": True, "timed": v.job["timed"], "seconds": s}
 
     video = Property("QVariantMap", _video_info, notify=ticked)
+    clipMode = Property("QVariantMap", lambda s: {"on": bool(s._clips), "lost": s._clips_lost,
+                                                  "title": s._clips.window["title"] if s._clips else ""}, notify=changed)
     retaking = Property("QVariantMap", lambda s: {"audio": s._retake["audio"], "seconds": s._retake["frames"] / SR}
                         if s._retake else {"audio": "", "seconds": 0}, notify=ticked)
     window = Property("QVariantMap", lambda s: s._window, notify=changed)
@@ -223,7 +234,7 @@ class App(QObject):
         self.settingsChanged.emit()
 
     def _phrases(self) -> dict[str, str]:
-        return {k: self._settings[f"phrase_{k}"] for k in ("record", "screenshot", "clip", "stop")}
+        return store.phrases(self._settings)
 
     @Slot(str, str, result=str)
     def setPhrase(self, key: str, text: str) -> str:
@@ -257,6 +268,7 @@ class App(QObject):
     def _load_ears(self):
         """Models for trigger spotting; runs in a worker thread."""
         from buggybot.transcribe import Reader, Vad
+        capture.encoder()  # finds out now, not when something should be filmed
         key = (tuple(self._phrases().values()), self._settings["language"])
         if not self._ears or self._ears[0] != key:
             self._ears = None
@@ -399,13 +411,25 @@ class App(QObject):
         self._listener.stop()
         if self._video and not self._video.job["timed"]:
             self._video.stop()  # nobody is listening for the stop phrase any more
-        workers = [self._listener, *self._workers, *([self._video] if self._video else [])]
+        self._join([self._listener], "all_heard")
 
+    def _join(self, threads: list, then: str) -> None:
+        """`then` arrives after everything those threads have sent."""
         def work():
-            for w in workers:
-                w.join()
-            self._event.emit("drained", None)  # arrives after everything those threads have sent
+            for t in threads:
+                t.join()
+            self._event.emit(then, None)
         threading.Thread(target=work, daemon=True).start()
+
+    def _ev_all_heard(self, _) -> None:
+        for job in self._clip_jobs[:]:
+            self._cut(job)
+        self._join([*self._workers, *([self._video] if self._video else [])], "all_cut")
+
+    def _ev_all_cut(self, _) -> None:
+        clips = self._clips
+        self.stopClipMode()
+        self._join([clips] if clips else [], "drained")
 
     @Slot()
     def stopRecording(self) -> None:
@@ -454,14 +478,29 @@ class App(QObject):
             if self._state == "waiting":
                 self._set_state("recording")
         self.playSound("listening")
+        now = time.monotonic()
         job = {"audio": audio, "key": d["key"], "seconds": wake.MAX_SECONDS, "timed": False, "done": False,
                "zero": self._listener.recording_start() if self._listener else 0}
-        self._probe_jobs.append(job)
         if d["key"] == "screenshot":
             self._take_screenshot(audio)
+        if d["key"] == "clip":
+            if self._clips:
+                job.update(seconds=CLIP_S, until=now, spoken=self._listener.fed if self._listener else 0)
+                self._clip_jobs.append(job)
+                QTimer.singleShot(CLIP_WAIT_S * 1000, lambda: self._cut(job))
+            else:
+                self._note(audio, f"No clip: clip mode is off. Say “{self._plain('clipmode')}” first")
+        self._ask_window(job)
+        self.changed.emit()
+
+    def _plain(self, key: str) -> str:
+        return self._settings[f"phrase_{key}"].rstrip("!. ")
+
+    def _ask_window(self, job: dict) -> None:
+        job["done"] = False
+        self._probe_jobs.append(job)
         self._probe.ask()
         QTimer.singleShot(2000, lambda: self._no_window(job))
-        self.changed.emit()
 
     def _note(self, audio: str, text: str) -> None:
         """Something the user should know about one recording."""
@@ -504,12 +543,19 @@ class App(QObject):
             return
         job["done"] = True
         self._probe_jobs.remove(job)
+        if job["key"] == "follow":
+            if self._clips and self._clips_lost and win and win["app"] == self._clips.window["app"]:
+                self._refind.stop()
+                self._clips.follow(win)
+            return
         self._window = win
+        if job["key"] == "clipmode":
+            return self._start_clip_mode(win)
         item = self._session.item(job["audio"])
         if item and win and not item["window"]:
             item["window"] = {"title": win["title"], "app": win["app"]}
             self._session.save()
-        if job["key"] == "clip":
+        if job["key"] == "video":
             self._film(job, win)
         self.changed.emit()
 
@@ -518,8 +564,79 @@ class App(QObject):
             return
         job["done"] = True
         self._probe_jobs.remove(job)
-        if job["key"] == "clip" and self._session:
+        if job["key"] == "video" and self._session:
             self._note(job["audio"], "Video failed: the desktop did not say which window is focused")
+        if job["key"] == "clipmode":
+            self.pill.emit("warn", "Clip mode could not start: the desktop did not say which window is focused")
+
+    # ---- clip mode ----
+    def _start_clip_mode(self, win: dict) -> None:
+        if self._clips or self._state not in ("waiting", "recording"):
+            return
+        if not win or win["title"] == "BuggyBot":
+            return self.pill.emit("warn", "Switch to the window you are testing, then start clip mode again")
+        self._clips_lost = False
+        # events of an older one must not be taken for this one's
+        self._clips = clips = ClipMode(win, store.DATA.parent / "clipmode", lambda what, why: self._event.emit("clipmode", (clips, what, why)))
+        clips.start()
+
+    @Slot()
+    def stopClipMode(self) -> None:
+        self._refind.stop()
+        if self._clips:
+            self._clips.stop()
+
+    def _ev_clipmode(self, d) -> None:
+        clips, what, why = d
+        if clips is not self._clips:
+            return
+        self._clips_lost = what == "lost"
+        if what == "on":
+            self.playSound("done")
+            self.pill.emit("ok", f"Clip mode is on. Say “{self._plain('clip')} 60” to keep the last 60 seconds")
+        elif what == "lost":
+            self._refind.start()
+        elif what == "off":
+            self._clips = None
+            self._refind.stop()
+            if why:
+                self.pill.emit("warn", f"Clip mode stopped: {why}")
+            elif self._state != "processing":
+                self.playSound("done")
+                self.pill.emit("info", "Clip mode is off")
+        self.changed.emit()
+
+    def _cut(self, job: dict) -> None:
+        if job not in self._clip_jobs:
+            return  # already cut, because the session was ended
+        self._clip_jobs.remove(job)
+        clips, audio, path = self._clips, job["audio"], self._session.file("clip", ".mp4")
+        if not clips:
+            return self._note(audio, "No clip: clip mode was stopped before it was saved")
+        path.touch()  # reserves the name
+
+        def work():
+            try:
+                seconds, end = clips.save(min(job["seconds"], ClipMode.KEEP), job["until"], path)
+                # second of the voice recording at which the clip begins: before the voice, so negative
+                start = round((job["spoken"] - job["zero"]) / SR - (job["until"] - end) - seconds, 1)
+                self._event.emit("clip_saved", (audio, path.name, seconds, start, ""))
+            except Exception as e:
+                path.unlink(missing_ok=True)
+                self._event.emit("clip_saved", (audio, "", 0, 0, str(e) or type(e).__name__))
+        self._worker(work)
+
+    def _ev_clip_saved(self, d) -> None:
+        audio, name, seconds, start, error = d
+        if error:
+            return self._note(audio, f"Clip failed: {error}")
+        if self._session and (item := self._session.item(audio)):
+            item["videos"].append(name)
+            item.setdefault("starts", {})[name] = start
+            self._session.save()
+        if self._state != "processing":
+            self.pill.emit("ok", f"Saved the last {int(seconds)} seconds")
+        self.changed.emit()
 
     def _film(self, job: dict, win: dict) -> None:
         audio = job["audio"]
@@ -529,7 +646,7 @@ class App(QObject):
             return self._note(audio, "No second video: one is still being filmed")
         if not win:
             return self._note(audio, "No video: no window was focused")
-        path = self._session.file("clip", ".mp4")
+        path = self._session.file("video", ".mp4")
         ears = self._listener
 
         def started():  # second of the voice recording at which the video begins
@@ -540,17 +657,27 @@ class App(QObject):
         self._video.start()
 
     def _ev_length(self, d) -> None:
-        # the spoken length belongs to the clip that was just asked for, which may not be filming yet
-        job = next((j for j in reversed(self._probe_jobs) if j["key"] == "clip"), None)
+        # the spoken length belongs to what was just asked for, which may not have begun yet
+        job = next((j for j in reversed(self._clip_jobs + self._probe_jobs) if j["key"] == d["key"] and j["audio"] == d["path"].name), None)
         if job:
             job.update(seconds=d["seconds"], timed=True)
-        elif self._video and self._video.job["audio"] == d["path"].name:
+        elif d["key"] == "video" and self._video and self._video.job["audio"] == d["path"].name:
             self._video.seconds = d["seconds"]
             self._video.job["timed"] = True
         self.changed.emit()
 
-    def _ev_stop_clip(self, _) -> None:
-        if self._video:
+    def _ev_command(self, d) -> None:
+        if d["key"] == "clipmode_off":
+            if self._clips:
+                self.stopClipMode()
+            else:
+                self.pill.emit("info", "Clip mode is not running")
+        elif d["key"] == "clipmode":
+            if self._clips:
+                self.pill.emit("info", f"Clip mode is already on. To end it, say “{self._plain('clipmode_off')}”")
+            else:
+                self._ask_window({"key": "clipmode"})
+        elif self._video:
             self.playSound("done")
             self._video.stop()
         else:
@@ -577,7 +704,8 @@ class App(QObject):
         audio = d["path"].name
         item = self._session.item(audio)
         item["seconds"] = round(d["seconds"], 1)
-        if not d["described"] and item["key"] == "record" and not item["shots"]:
+        filmed = item["videos"] or any(j["audio"] == audio for j in self._clip_jobs) or self._video and self._video.job["audio"] == audio
+        if not d["described"] and item["key"] == "record" and not item["shots"] and not filmed:
             self._session.items.remove(item)
             d["path"].unlink(missing_ok=True)
             self.playSound("nothing")
@@ -832,9 +960,17 @@ class App(QObject):
         if self._listener:
             self._listener.stop()
             self._listener.join(3)
+        QCoreApplication.sendPostedEvents(self)
+        for job in self._clip_jobs[:]:
+            self._cut(job)
+        for w in self._workers:
+            w.join(10)
         if self._video:
             self._video.stop()
             self._video.join(10)
+        if self._clips:
+            self.stopClipMode()
+            self._clips.join(10)
         QCoreApplication.sendPostedEvents(self)  # what those threads reported last: length, video file
         if self._session:
             self._session.save() if self._session.items else self._session.delete()
@@ -900,6 +1036,7 @@ def main() -> None:
     server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
     server.listen(name)
 
+    shutil.rmtree(store.DATA.parent / "clipmode", ignore_errors=True)  # left over from a crash
     app = App()
     server.newConnection.connect(lambda: (server.nextPendingConnection().deleteLater(), app.show.emit()))
     tray = Tray(app, qt)

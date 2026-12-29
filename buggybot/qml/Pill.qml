@@ -58,7 +58,7 @@ Window {
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: pill.message !== "" ? pill.message : pill.recording ? "Listening, describe the bug" : app.video.timed ? "Filming the window" : "Filming until “" + app.settings.phrase_stop.replace(/[!.\s]+$/, "") + "”"
+                text: pill.message !== "" ? pill.message : pill.recording ? "Listening, describe the bug" : app.video.timed ? "Filming the window" : "Filming until “" + app.settings.phrase_stop_video.replace(/[!.\s]+$/, "") + "”"
                 color: Theme.bone
                 font { pixelSize: 15; weight: Font.DemiBold }
             }
